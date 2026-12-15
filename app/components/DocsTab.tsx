@@ -1,3 +1,5 @@
+import { DeploymentDiagram, SequenceDiagram } from "./Diagrams";
+
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <h2 className="text-base font-semibold text-slate-900">{title}</h2>
@@ -19,6 +21,23 @@ export function DocsTab() {
         <p className="text-xs text-slate-500">
           Dataset → text synthesis → OpenAI embeddings → Chroma vector store → kNN
           retrieval → optional LLM re-rank → API → this UI. Click to open full size.
+        </p>
+      </Section>
+
+      <Section title="Request flow (search)">
+        <SequenceDiagram />
+        <p className="text-xs text-slate-500">
+          One search = one embedding call and one Chroma query. The LLM re-rank is an
+          optional extra call that only runs when LLM rerank is on.
+        </p>
+      </Section>
+
+      <Section title="Deployment">
+        <DeploymentDiagram />
+        <p className="text-xs text-slate-500">
+          Cloudflare terminates public HTTPS; Caddy sends the API paths to FastAPI and
+          everything else to Next.js, which also forwards <code>/products</code> to the
+          API. Both services run as containers built from the GitHub repos.
         </p>
       </Section>
 
