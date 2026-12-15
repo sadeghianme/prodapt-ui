@@ -14,7 +14,7 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <div className="min-h-screen">
-          <div className="mx-auto max-w-5xl px-4 py-8">{children}</div>
+          <div className="mx-auto max-w-6xl px-4 py-8">{children}</div>
         </div>
       </body>
     </html>

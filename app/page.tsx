@@ -7,7 +7,7 @@ import {
   getApiBase,
   RecommendItem,
 } from "./lib/api";
-import { ResultCard } from "./components/ResultCard";
+import { ResultCard, ResultCardSkeleton } from "./components/ResultCard";
 import { Pager } from "./components/Pager";
 import { DocsTab } from "./components/DocsTab";
 
@@ -86,7 +86,7 @@ export default function Page() {
   return (
     <div className="space-y-6 sm:space-y-8">
       <header className="flex flex-col gap-2">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
           Semantic Fashion Recommender
         </h1>
         
@@ -157,16 +157,20 @@ export default function Page() {
             <button
               type="button"
               onClick={() => setUseLlm((v) => !v)}
-              className={`mt-2 flex w-full items-center justify-between rounded-xl border px-4 py-3 text-sm ${
-                useLlm
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 bg-white text-slate-900"
+              role="switch"
+              aria-checked={useLlm}
+              className={`mt-2 flex w-full items-center justify-between rounded-xl border bg-white px-4 py-3 text-sm text-slate-900 ${
+                useLlm ? "border-indigo-600" : "border-slate-200"
               }`}
             >
               <span>{useLlm ? "On" : "Off"}</span>
-              <span className={`h-5 w-10 rounded-full ${useLlm ? "bg-white/25" : "bg-slate-200"}`}>
+              <span
+                className={`relative h-6 w-11 rounded-full transition-colors ${
+                  useLlm ? "bg-indigo-600" : "bg-slate-300"
+                }`}
+              >
                 <span
-                  className={`block h-5 w-5 rounded-full bg-white transition-transform ${
+                  className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow ring-1 ring-black/10 transition-transform ${
                     useLlm ? "translate-x-5" : "translate-x-0"
                   }`}
                 />
@@ -251,17 +255,27 @@ export default function Page() {
               </div>
 
               {loading && list.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-                  Loading…
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <ResultCardSkeleton key={i} />
+                  ))}
                 </div>
               ) : list.length === 0 ? (
                 <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
                   No results. Try one of the example queries above.
                 </div>
               ) : (
-                <div className={`grid gap-4 ${loading ? "opacity-60" : ""}`}>
-                  {list.map((item) => (
-                    <ResultCard key={item.id} item={item} />
+                <div
+                  className={`grid gap-5 sm:grid-cols-2 lg:grid-cols-3 transition-opacity ${
+                    loading ? "opacity-50" : ""
+                  }`}
+                >
+                  {list.map((item, i) => (
+                    <ResultCard
+                      key={item.id}
+                      item={item}
+                      rank={searching ? (page - 1) * PAGE_SIZE + i + 1 : undefined}
+                    />
                   ))}
                 </div>
               )}
