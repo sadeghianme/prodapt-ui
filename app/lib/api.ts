@@ -66,3 +66,21 @@ export async function fetchRecommendations(
     clearTimeout(t);
   }
 }
+
+export type ProductsResponse = {
+  items: RecommendItem[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export async function fetchProducts(
+  page: number,
+  pageSize: number
+): Promise<ProductsResponse> {
+  const res = await fetch(
+    `${getApiBase()}/products?page=${page}&page_size=${pageSize}`
+  );
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return (await res.json()) as ProductsResponse;
+}

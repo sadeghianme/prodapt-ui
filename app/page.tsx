@@ -1,39 +1,88 @@
 "use client";
 
 import * as React from "react";
-import { fetchRecommendations, getApiBase, RecommendItem } from "./lib/api";
+import {
+  fetchProducts,
+  fetchRecommendations,
+  getApiBase,
+  RecommendItem,
+} from "./lib/api";
 import { ResultCard } from "./components/ResultCard";
+import { Pager } from "./components/Pager";
+import { DocsTab } from "./components/DocsTab";
+
+const PAGE_SIZE = 12;
+const EXAMPLES = [
+  "outfit for beach summer",
+  "warm jacket for winter hiking",
+  "gift for a runner",
+  "something to wear to a wedding as a guest",
+  "comfortable shoes for standing all day",
+];
 
 const DEFAULT_API_BASE = getApiBase();
 
 export default function Page() {
-  const [query, setQuery] = React.useState("outfit for beach summer");
-  const [k, setK] = React.useState(5);
+  const [tab, setTab] = React.useState<"search" | "docs">("search");
+  const [query, setQuery] = React.useState("");
+  const [k, setK] = React.useState(24);
   const [useLlm, setUseLlm] = React.useState(false);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [results, setResults] = React.useState<RecommendItem[]>([]);
   const [lastRequestId, setLastRequestId] = React.useState<string | null>(null);
-  
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // null = browsing the catalog; string = showing results for that query
+  const [searched, setSearched] = React.useState<string | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [browse, setBrowse] = React.useState<RecommendItem[]>([]);
+  const [browseTotal, setBrowseTotal] = React.useState(0);
+
+  React.useEffect(() => {
+    if (searched !== null) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetchProducts(page, PAGE_SIZE)
+      .then((d) => {
+        if (cancelled) return;
+        setBrowse(d.items);
+        setBrowseTotal(d.total);
+      })
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [page, searched]);
+
+  const runSearch = async (q: string) => {
     setError(null);
     setLoading(true);
-    
-    const requestId = `ui-${Math.random().toString(16).slice(2)}-${Date.now()}`;
-    setLastRequestId(requestId);
-    
+    setLastRequestId(`ui-${Math.random().toString(16).slice(2)}-${Date.now()}`);
     try {
-      const data = await fetchRecommendations({ query, k, use_llm: useLlm });
+      const data = await fetchRecommendations({ query: q, k, use_llm: useLlm });
       setResults(data.results ?? []);
+      setSearched(q);
+      setPage(1);
     } catch (err) {
-      setResults([]);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
   };
+
+  const clearSearch = () => {
+    setSearched(null);
+    setResults([]);
+    setQuery("");
+    setPage(1);
+  };
   
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (query.trim()) void runSearch(query.trim());
+  };
+
   return (
     <div className="space-y-6 sm:space-y-8">
       <header className="flex flex-col gap-2">
@@ -43,7 +92,7 @@ export default function Page() {
         
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-slate-600">
-            Natural-language search over product embeddings, with optional LLM reranking.
+            Browse the catalog, or describe what you need in your own words. Semantic search with optional LLM reranking.
           </p>
           
           <div className="w-full sm:w-auto">
@@ -53,6 +102,28 @@ export default function Page() {
           </div>
         </div>
       </header>
+
+      <nav className="flex gap-2 border-b border-slate-200">
+        {([["search", "Search"], ["docs", "Documents"]] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+              tab === id
+                ? "border-slate-900 text-slate-900"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "docs" ? (
+        <DocsTab />
+      ) : (
+        <>
       
       <form
         onSubmit={onSubmit}
@@ -124,6 +195,24 @@ export default function Page() {
           </button>
         </div>
         
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-500">Try:</span>
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex}
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setQuery(ex);
+                void runSearch(ex);
+              }}
+              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              {ex}
+            </button>
+          ))}
+        </div>
+
         {error ? (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -132,24 +221,60 @@ export default function Page() {
       </form>
       
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">Results</h2>
-          <span className="text-xs text-slate-500">{results.length} items</span>
-        </div>
-        
-        {results.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 text-center text-sm text-slate-600">
-            No results yet. Try a query like “wedding guest outfit” or “warm jacket for winter travel”.
-          </div>
-        ) : (
-          <div className="grid gap-4">
-            {results.map((item) => (
-              <ResultCard key={item.id} item={item} />
-            ))}
-          </div>
-        )}
+        {(() => {
+          const searching = searched !== null;
+          const list = searching
+            ? results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+            : browse;
+          const total = searching ? results.length : browseTotal;
+          const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+          return (
+            <>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  {searching ? `Results for “${searched}”` : "Browse products"}
+                </h2>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-slate-500">
+                    {total.toLocaleString()} items
+                  </span>
+                  {searching ? (
+                    <button
+                      type="button"
+                      onClick={clearSearch}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs text-slate-800"
+                    >
+                      Clear search
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {loading && list.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                  Loading…
+                </div>
+              ) : list.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+                  No results. Try one of the example queries above.
+                </div>
+              ) : (
+                <div className={`grid gap-4 ${loading ? "opacity-60" : ""}`}>
+                  {list.map((item) => (
+                    <ResultCard key={item.id} item={item} />
+                  ))}
+                </div>
+              )}
+
+              <Pager page={page} totalPages={totalPages} onChange={setPage} />
+            </>
+          );
+        })()}
       </section>
       
+        </>
+      )}
+
       <footer className="pt-4 sm:pt-6 text-xs text-slate-500">
         Built for the Forward Deployed Engineer take-home: semantic recommendation microservice.
       </footer>
