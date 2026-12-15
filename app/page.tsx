@@ -9,6 +9,7 @@ import {
 } from "./lib/api";
 import { ResultCard, ResultCardSkeleton } from "./components/ResultCard";
 import { Pager } from "./components/Pager";
+import { SuggestInput, saveRecent } from "./components/SuggestInput";
 import { DocsTab } from "./components/DocsTab";
 
 const PAGE_SIZE = 12;
@@ -56,6 +57,7 @@ export default function Page() {
   }, [page, searched]);
 
   const runSearch = async (q: string) => {
+    saveRecent(q);
     setError(null);
     setLoading(true);
     setLastRequestId(`ui-${Math.random().toString(16).slice(2)}-${Date.now()}`);
@@ -132,10 +134,10 @@ export default function Page() {
         <div className="grid gap-4 md:grid-cols-12">
           <div className="md:col-span-8">
             <label className="block text-sm font-medium text-slate-900">Query</label>
-            <input
+            <SuggestInput
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none ring-0 placeholder:text-slate-400 focus:border-slate-400"
+              onChange={setQuery}
+              onPick={(q) => void runSearch(q)}
               placeholder="e.g. I need an outfit to go to the beach this summer"
             />
           </div>
