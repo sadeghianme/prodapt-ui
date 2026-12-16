@@ -20,15 +20,17 @@ export function DocsTab() {
         </a>
         <p className="text-xs text-slate-500">
           Dataset → text synthesis → OpenAI embeddings → Chroma vector store → kNN
-          retrieval → optional LLM re-rank → API → this UI. Click to open full size.
+          retrieval → optional LLM re-rank → API → this UI. Follow-ups are first
+          rewritten into one standalone query. Click to open full size.
         </p>
       </Section>
 
       <Section title="Request flow (search)">
         <SequenceDiagram />
         <p className="text-xs text-slate-500">
-          One search = one embedding call and one Chroma query. The LLM re-rank is an
-          optional extra call that only runs when LLM rerank is on.
+          One search = one embedding call and one Chroma query. A follow-up adds one
+          LLM call to rewrite the conversation into a standalone query, and the LLM
+          re-rank is an optional extra call that only runs when it is turned on.
         </p>
       </Section>
 
@@ -54,6 +56,12 @@ export function DocsTab() {
             description). Documents are embedded with OpenAI{" "}
             <code>text-embedding-3-small</code> and upserted into a persistent Chroma
             collection (10,000 products).
+          </li>
+          <li>
+            <b>Follow-ups.</b> The UI sends the earlier queries with each new one, and{" "}
+            <code>gpt-4o-mini</code> rewrites them into one standalone search, so "in
+            black" keeps its context. If that call fails, the recent queries are simply
+            joined.
           </li>
           <li>
             <b>Retrieve.</b> <code>POST /recommend</code> embeds the query and runs a
@@ -84,8 +92,9 @@ export function DocsTab() {
             where semantic search wins (keyword 0/5, semantic 4/5).
           </li>
           <li>
-            LLM re-rank adds roughly 4-5 s and an extra API call, but gives readable
-            explanations. It is off by default.
+            LLM re-rank adds a few seconds and an extra API call, but gives readable
+            explanations. It reads only the top 20 candidates and explains up to 10,
+            which keeps latency bounded. It is off by default.
           </li>
           <li>
             Limits: 10k-product subset, no price/rating filters (price exists for only

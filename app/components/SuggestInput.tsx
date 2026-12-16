@@ -73,11 +73,15 @@ export function SuggestInput({
   onChange,
   onPick,
   placeholder,
+  openUp = false,
+  suggest = true,
 }: {
   value: string;
   onChange: (v: string) => void;
   onPick: (q: string) => void;
   placeholder?: string;
+  openUp?: boolean;
+  suggest?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const [active, setActive] = React.useState(-1);
@@ -119,13 +123,15 @@ export function SuggestInput({
     } else if (e.key === "Enter" && open && active >= 0 && items[active]) {
       e.preventDefault();
       choose(items[active].s);
+    } else if (e.key === "Enter") {
+      setOpen(false);
     }
   };
 
-  const show = open && items.length > 0;
+  const show = suggest && open && items.length > 0;
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0 flex-1">
       <input
         value={value}
         onChange={(e) => {
@@ -140,16 +146,20 @@ export function SuggestInput({
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
         role="combobox"
+        aria-label="Search products"
+        maxLength={300}
         aria-expanded={show}
         aria-autocomplete="list"
         autoComplete="off"
-        className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none ring-0 placeholder:text-slate-400 focus:border-slate-400"
+        className="w-full bg-transparent px-4 py-3 text-base outline-none placeholder:text-slate-400"
         placeholder={placeholder}
       />
       {show ? (
         <ul
           role="listbox"
-          className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          className={`absolute z-40 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 text-left shadow-lg ${
+            openUp ? "bottom-full mb-3" : "top-full mt-3"
+          }`}
         >
           {!typed ? (
             <li className="px-4 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-slate-400">

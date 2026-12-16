@@ -48,24 +48,28 @@ export function SequenceDiagram() {
     </g>
   );
   return (
-    <svg viewBox="0 0 960 440" className="w-full" role="img" aria-label="Sequence diagram of a search request">
+    <svg viewBox="0 0 960 520" className="w-full" role="img" aria-label="Sequence diagram of a search request">
       <Defs />
       {cols.map((c) => (
         <g key={c.name}>
           <Box x={c.x - 70} y={10} w={140} h={36} lines={[c.name]} fill="#e0f2fe" stroke="#7dd3fc" />
-          <line x1={c.x} y1={46} x2={c.x} y2={425} stroke="#cbd5e1" strokeDasharray="4 4" />
+          <line x1={c.x} y1={46} x2={c.x} y2={505} stroke="#cbd5e1" strokeDasharray="4 4" />
         </g>
       ))}
-      {msg(90, 290, 90, "POST /recommend {query, k, use_llm}")}
-      {msg(290, 680, 130, "embed(query)")}
-      {msg(680, 290, 160, "query vector", true)}
-      {msg(290, 490, 200, "kNN search (prefetch max(3k, 20))")}
-      {msg(490, 290, 230, "candidates + distances", true)}
-      <rect x={200} y={255} width={700} height={100} rx={8} fill="none" stroke="#94a3b8" strokeDasharray="3 3" />
-      <text x={208} y={271} fontSize={11} fontWeight={600} fill={MUTED}>opt  use_llm = true</text>
-      {msg(290, 850, 295, "rerank(query, candidates) - gpt-4o-mini, JSON out")}
-      {msg(850, 290, 335, "ordered ids + one-line reasons", true)}
-      {msg(290, 90, 400, "top-k results (on LLM error: plain kNN results)", true)}
+      {msg(90, 290, 85, "POST /recommend {query, history, k, use_llm}")}
+      <rect x={200} y={102} width={700} height={88} rx={8} fill="none" stroke="#94a3b8" strokeDasharray="3 3" />
+      <text x={208} y={118} fontSize={11} fontWeight={600} fill={MUTED}>opt  history not empty</text>
+      {msg(290, 850, 145, "rewrite(history + query) - gpt-4o-mini")}
+      {msg(850, 290, 175, "standalone query (on error: joined queries)", true)}
+      {msg(290, 680, 220, "embed(query)")}
+      {msg(680, 290, 250, "query vector", true)}
+      {msg(290, 490, 290, "kNN search (prefetch max(3k, 20))")}
+      {msg(490, 290, 320, "candidates + distances", true)}
+      <rect x={200} y={340} width={700} height={100} rx={8} fill="none" stroke="#94a3b8" strokeDasharray="3 3" />
+      <text x={208} y={356} fontSize={11} fontWeight={600} fill={MUTED}>opt  use_llm = true</text>
+      {msg(290, 850, 380, "rerank(query, top 20) - gpt-4o-mini, JSON out")}
+      {msg(850, 290, 420, "best 10 ids + one-line reasons", true)}
+      {msg(290, 90, 480, "top-k results + search_query (on LLM error: plain kNN results)", true)}
     </svg>
   );
 }

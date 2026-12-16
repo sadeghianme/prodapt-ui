@@ -1,18 +1,16 @@
 "use client";
 
 import * as React from "react";
-import {
-  fetchProducts,
-  fetchRecommendations,
-  getApiBase,
-  RecommendItem,
-} from "./lib/api";
+import { fetchProducts, fetchRecommendations, RecommendItem } from "./lib/api";
 import { ResultCard, ResultCardSkeleton } from "./components/ResultCard";
 import { Pager } from "./components/Pager";
-import { SuggestInput, saveRecent } from "./components/SuggestInput";
+import { saveRecent } from "./components/SuggestInput";
+import { ChatSearchBox } from "./components/ChatSearchBox";
 import { DocsTab } from "./components/DocsTab";
 
 const PAGE_SIZE = 12;
+// The API accepts at most this many earlier queries.
+const HISTORY_LIMIT = 5;
 const EXAMPLES = [
   "outfit for beach summer",
   "warm jacket for winter hiking",
@@ -20,278 +18,301 @@ const EXAMPLES = [
   "something to wear to a wedding as a guest",
   "comfortable shoes for standing all day",
 ];
+const FOLLOW_UPS = ["for women", "for men", "in black", "something more casual"];
+const GRID = "grid gap-5 sm:grid-cols-2 lg:grid-cols-3";
 
-const DEFAULT_API_BASE = getApiBase();
+type Turn = {
+  id: number;
+  query: string;
+  searchQuery?: string | null;
+  results: RecommendItem[];
+};
+
+/** Rotating status line. The stages are timed, not reported by the API. */
+function Thinking({ followUp, useLlm }: { followUp: boolean; useLlm: boolean }) {
+  const stages = [
+    ...(followUp ? ["Reading the conversation…"] : []),
+    "Searching the catalog by meaning…",
+    ...(useLlm ? ["Ranking the best matches with AI…"] : []),
+  ];
+  const [i, setI] = React.useState(0);
+
+  React.useEffect(() => {
+    const t = setInterval(() => setI((v) => v + 1), 1500);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <p role="status" className="thinking-text text-sm font-medium">
+      ✦ {stages[Math.min(i, stages.length - 1)]}
+    </p>
+  );
+}
+
+function UserBubble({ text }: { text: string }) {
+  return (
+    <div className="flex justify-end">
+      <p className="max-w-[85%] rounded-3xl bg-slate-900 px-4 py-2.5 text-sm text-white">{text}</p>
+    </div>
+  );
+}
+
+/** One exchange: the latest shows a paged grid, earlier ones a compact strip. */
+function TurnView({ turn, latest }: { turn: Turn; latest: boolean }) {
+  const [page, setPage] = React.useState(1);
+  const totalPages = Math.max(1, Math.ceil(turn.results.length / PAGE_SIZE));
+
+  return (
+    <div className="space-y-4">
+      <UserBubble text={turn.query} />
+      <p className="text-sm text-slate-600">
+        ✦ {turn.results.length ? `${turn.results.length} matches` : "No matches"}
+        {turn.searchQuery && turn.searchQuery !== turn.query ? (
+          <>
+            {" "}
+            for <span className="font-medium text-slate-900">“{turn.searchQuery}”</span>
+          </>
+        ) : null}
+      </p>
+
+      {latest ? (
+        <>
+          <div className={GRID}>
+            {turn.results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((item, i) => (
+              <ResultCard key={item.id} item={item} rank={(page - 1) * PAGE_SIZE + i + 1} />
+            ))}
+          </div>
+          <Pager page={page} totalPages={totalPages} onChange={setPage} />
+        </>
+      ) : (
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {turn.results.slice(0, 8).map((item) => (
+            <div key={item.id} className="w-44 shrink-0">
+              <ResultCard item={item} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Page() {
   const [tab, setTab] = React.useState<"search" | "docs">("search");
   const [query, setQuery] = React.useState("");
   const [k, setK] = React.useState(24);
   const [useLlm, setUseLlm] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
+  const [turns, setTurns] = React.useState<Turn[]>([]);
+  const [pending, setPending] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [results, setResults] = React.useState<RecommendItem[]>([]);
-  const [lastRequestId, setLastRequestId] = React.useState<string | null>(null);
-  // null = browsing the catalog; string = showing results for that query
-  const [searched, setSearched] = React.useState<string | null>(null);
+
   const [page, setPage] = React.useState(1);
   const [browse, setBrowse] = React.useState<RecommendItem[]>([]);
   const [browseTotal, setBrowseTotal] = React.useState(0);
+  const [browseError, setBrowseError] = React.useState<string | null>(null);
+
+  // Bumped by "New chat" so a late response from the old chat is ignored.
+  const chatRef = React.useRef(0);
+  const latestRef = React.useRef<HTMLDivElement>(null);
+  const loading = pending !== null;
+  const chatting = turns.length > 0 || loading;
 
   React.useEffect(() => {
-    if (searched !== null) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    setBrowseError(null);
     fetchProducts(page, PAGE_SIZE)
       .then((d) => {
         if (cancelled) return;
         setBrowse(d.items);
         setBrowseTotal(d.total);
       })
-      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : String(err)))
-      .finally(() => !cancelled && setLoading(false));
+      .catch((err) => !cancelled && setBrowseError(err instanceof Error ? err.message : String(err)));
     return () => {
       cancelled = true;
     };
-  }, [page, searched]);
+  }, [page]);
+
+  // Bring the newest message to the top of the screen.
+  React.useEffect(() => {
+    if (chatting) latestRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [turns.length, loading, chatting]);
 
   const runSearch = async (q: string) => {
+    const chat = chatRef.current;
+    const history = turns.slice(-HISTORY_LIMIT).map((t) => t.query);
     saveRecent(q);
     setError(null);
-    setLoading(true);
-    setLastRequestId(`ui-${Math.random().toString(16).slice(2)}-${Date.now()}`);
+    setPending(q);
+    setQuery("");
     try {
-      const data = await fetchRecommendations({ query: q, k, use_llm: useLlm });
-      setResults(data.results ?? []);
-      setSearched(q);
-      setPage(1);
+      const data = await fetchRecommendations({ query: q, k, use_llm: useLlm, history });
+      if (chat !== chatRef.current) return;
+      setTurns((prev) => [
+        ...prev,
+        { id: Date.now(), query: q, searchQuery: data.search_query, results: data.results ?? [] },
+      ]);
     } catch (err) {
+      if (chat !== chatRef.current) return;
       setError(err instanceof Error ? err.message : String(err));
+      setQuery(q);
     } finally {
-      setLoading(false);
+      if (chat === chatRef.current) setPending(null);
     }
   };
 
-  const clearSearch = () => {
-    setSearched(null);
-    setResults([]);
+  const newChat = () => {
+    chatRef.current += 1;
+    setTurns([]);
+    setPending(null);
+    setError(null);
     setQuery("");
-    setPage(1);
-  };
-  
-  const onSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (query.trim()) void runSearch(query.trim());
   };
 
+  const boxProps = {
+    value: query,
+    onChange: setQuery,
+    onSubmit: (q: string) => void runSearch(q),
+    loading,
+    k,
+    onK: setK,
+    useLlm,
+    onUseLlm: setUseLlm,
+  };
+
+  const errorBox = error ? (
+    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {error}
+    </div>
+  ) : null;
+
   return (
-    <div className="space-y-6 sm:space-y-8">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-          Semantic Fashion Recommender
-        </h1>
-        
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-slate-600">
-            Browse the catalog, or describe what you need in your own words. Semantic search with optional LLM reranking.
-          </p>
-          
-          <div className="w-full sm:w-auto">
-            <span className="block w-full sm:inline-block truncate rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">
-              API: {DEFAULT_API_BASE}
-            </span>
-          </div>
+    <div className="space-y-8">
+      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between gap-3 bg-slate-50/95 px-4 py-2 backdrop-blur">
+        <span className="truncate text-sm font-semibold text-slate-900">✦ Fashion Recommender</span>
+        <div className="flex items-center gap-2">
+          {tab === "search" && chatting ? (
+            <button
+              type="button"
+              onClick={newChat}
+              className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 hover:bg-slate-100"
+            >
+              + New chat
+            </button>
+          ) : null}
+          <nav className="flex gap-1 rounded-full bg-slate-100 p-1">
+            {([["search", "Search"], ["docs", "Documents"]] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                aria-current={tab === id ? "page" : undefined}
+                className={`rounded-full px-3 py-1.5 text-sm font-medium ${
+                  tab === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
         </div>
       </header>
 
-      <nav className="flex gap-2 border-b border-slate-200">
-        {([["search", "Search"], ["docs", "Documents"]] as const).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
-              tab === id
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
       {tab === "docs" ? (
         <DocsTab />
-      ) : (
+      ) : chatting ? (
         <>
-      
-      <form
-        onSubmit={onSubmit}
-        className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm"
-      >
-        <div className="grid gap-4 md:grid-cols-12">
-          <div className="md:col-span-8">
-            <label className="block text-sm font-medium text-slate-900">Query</label>
-            <SuggestInput
-              value={query}
-              onChange={setQuery}
-              onPick={(q) => void runSearch(q)}
-              placeholder="e.g. I need an outfit to go to the beach this summer"
-            />
-          </div>
-          
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-slate-900">Top K</label>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              value={k}
-              onChange={(e) => setK(Number(e.target.value))}
-              className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-slate-400"
-            />
-          </div>
-          
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-slate-900">LLM rerank</label>
-            <button
-              type="button"
-              onClick={() => setUseLlm((v) => !v)}
-              role="switch"
-              aria-checked={useLlm}
-              className={`mt-2 flex w-full items-center justify-between rounded-xl border bg-white px-4 py-3 text-sm text-slate-900 ${
-                useLlm ? "border-indigo-600" : "border-slate-200"
-              }`}
-            >
-              <span>{useLlm ? "On" : "Off"}</span>
-              <span
-                className={`relative h-6 w-11 rounded-full transition-colors ${
-                  useLlm ? "bg-indigo-600" : "bg-slate-300"
-                }`}
-              >
-                <span
-                  className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow ring-1 ring-black/10 transition-transform ${
-                    useLlm ? "translate-x-5" : "translate-x-0"
-                  }`}
-                />
-              </span>
-            </button>
-          </div>
-        </div>
-        
-        <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-xs text-slate-500">
-            {lastRequestId ? (
-              <span className="block truncate">
-                Request ID: <span className="font-mono">{lastRequestId}</span>
-              </span>
-            ) : (
-              <span className="block">Tip: Open the API docs at /docs</span>
-            )}
-          </div>
-          
-          <button
-            type="submit"
-            disabled={loading || !query.trim()}
-            className="w-full sm:w-auto rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-sm disabled:opacity-60"
-          >
-            {loading ? "Searching…" : "Search"}
-          </button>
-        </div>
-        
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-500">Try:</span>
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex}
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setQuery(ex);
-                void runSearch(ex);
-              }}
-              className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-            >
-              {ex}
-            </button>
-          ))}
-        </div>
-
-        {error ? (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        ) : null}
-      </form>
-      
-      <section className="space-y-4">
-        {(() => {
-          const searching = searched !== null;
-          const list = searching
-            ? results.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-            : browse;
-          const total = searching ? results.length : browseTotal;
-          const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-          return (
-            <>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  {searching ? `Results for “${searched}”` : "Browse products"}
-                </h2>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-500">
-                    {total.toLocaleString()} items
-                  </span>
-                  {searching ? (
-                    <button
-                      type="button"
-                      onClick={clearSearch}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs text-slate-800"
-                    >
-                      Clear search
-                    </button>
-                  ) : null}
+          <div className="min-h-[55vh] space-y-10">
+            {turns.map((turn, i) => {
+              const latest = !loading && i === turns.length - 1;
+              return (
+                <div key={turn.id} ref={latest ? latestRef : undefined} className="scroll-mt-16">
+                  <TurnView turn={turn} latest={latest} />
                 </div>
-              </div>
-
-              {loading && list.length === 0 ? (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {Array.from({ length: 6 }).map((_, i) => (
+              );
+            })}
+            {pending !== null ? (
+              <div ref={latestRef} className="scroll-mt-16 space-y-4">
+                <UserBubble text={pending} />
+                <Thinking followUp={turns.length > 0} useLlm={useLlm} />
+                <div className={GRID}>
+                  {Array.from({ length: 3 }).map((_, i) => (
                     <ResultCardSkeleton key={i} />
                   ))}
                 </div>
-              ) : list.length === 0 ? (
-                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-                  No results. Try one of the example queries above.
-                </div>
-              ) : (
-                <div
-                  className={`grid gap-5 sm:grid-cols-2 lg:grid-cols-3 transition-opacity ${
-                    loading ? "opacity-50" : ""
-                  }`}
-                >
-                  {list.map((item, i) => (
-                    <ResultCard
-                      key={item.id}
-                      item={item}
-                      rank={searching ? (page - 1) * PAGE_SIZE + i + 1 : undefined}
-                    />
-                  ))}
-                </div>
-              )}
+              </div>
+            ) : null}
+          </div>
 
-              <Pager page={page} totalPages={totalPages} onChange={setPage} />
-            </>
-          );
-        })()}
-      </section>
-      
+          <div className="sticky bottom-3 z-30 mx-auto max-w-3xl space-y-2">
+            {errorBox}
+            {!loading ? (
+              <div className="flex gap-2 overflow-x-auto sm:justify-center">
+                {FOLLOW_UPS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => void runSearch(f)}
+                    className="shrink-0 rounded-full border border-slate-200 bg-white/95 px-3 py-1 text-xs text-slate-700 shadow-sm hover:bg-slate-100"
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <ChatSearchBox {...boxProps} followUp />
+          </div>
+        </>
+      ) : (
+        <>
+          <section className="mx-auto flex min-h-[55vh] max-w-3xl flex-col justify-center gap-6 text-center">
+            <div className="space-y-2">
+              <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+                What are you shopping for?
+              </h1>
+              <p className="text-sm text-slate-500">
+                Describe it in your own words, then refine it with follow-ups.
+              </p>
+            </div>
+
+            <div className="relative z-20">
+              <ChatSearchBox {...boxProps} />
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2">
+              {EXAMPLES.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => void runSearch(ex)}
+                  className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-100"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+            {errorBox}
+          </section>
+
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">Or browse the catalog</h2>
+              <span className="text-xs text-slate-500">{browseTotal.toLocaleString()} items</span>
+            </div>
+            {browseError ? (
+              <p className="text-sm text-red-700">{browseError}</p>
+            ) : (
+              <div className={GRID}>
+                {browse.length === 0
+                  ? Array.from({ length: 6 }).map((_, i) => <ResultCardSkeleton key={i} />)
+                  : browse.map((item) => <ResultCard key={item.id} item={item} />)}
+              </div>
+            )}
+            <Pager page={page} totalPages={Math.max(1, Math.ceil(browseTotal / PAGE_SIZE))} onChange={setPage} />
+          </section>
         </>
       )}
 
-      <footer className="pt-4 sm:pt-6 text-xs text-slate-500">
+      <footer className="pt-4 text-center text-xs text-slate-500">
         Built for the Forward Deployed Engineer take-home: semantic recommendation microservice.
       </footer>
     </div>

@@ -9,3 +9,66 @@
 body {
   @apply bg-slate-50 text-slate-900;
 }
+
+/* Search box outline; spins a gradient while a search is running. */
+@property --ring-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.thinking-ring {
+  position: relative;
+  border-radius: 28px;
+  padding: 2px;
+  background: #e2e8f0;
+  box-shadow: 0 8px 30px rgb(15 23 42 / 0.08);
+}
+
+.thinking-ring.is-thinking {
+  background: conic-gradient(from var(--ring-angle), #4285f4, #9b72cb, #d96570, #f2a93b, #4285f4);
+  animation: ring-spin 1.8s linear infinite;
+}
+
+/* soft glow behind the ring */
+.thinking-ring.is-thinking::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  border-radius: 32px;
+  background: inherit;
+  filter: blur(16px);
+  opacity: 0.55;
+}
+
+.thinking-text {
+  background: linear-gradient(90deg, #64748b 25%, #4285f4 45%, #9b72cb 55%, #64748b 75%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: text-shimmer 1.8s linear infinite;
+}
+
+@keyframes ring-spin {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+
+@keyframes text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking-ring.is-thinking,
+  .thinking-text {
+    animation: none;
+  }
+}

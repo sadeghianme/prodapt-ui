@@ -2,6 +2,8 @@ export type RecommendRequest = {
   query: string;
   k: number;
   use_llm: boolean;
+  /** earlier queries in this conversation, oldest first */
+  history?: string[];
 };
 
 export type RecommendItem = {
@@ -20,6 +22,7 @@ export type RecommendItem = {
 
 export type RecommendResponse = {
   results: RecommendItem[];
+  search_query?: string | null;
 };
 
 export function getApiBase() {
