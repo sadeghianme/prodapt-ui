@@ -43,7 +43,7 @@ export async function fetchRecommendations(
 ): Promise<RecommendResponse> {
   const base = getApiBase();
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), 15_000);
+  const t = setTimeout(() => controller.abort(), 45_000);
   
   try {
     const res = await fetch(`${base}/recommend`, {
