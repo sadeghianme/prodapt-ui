@@ -64,6 +64,12 @@ export function DocsTab() {
             joined.
           </li>
           <li>
+            <b>Filters.</b> Optional <code>min_rating</code> (which also needs 10+
+            reviews) and <code>max_price</code> become a Chroma <code>where</code>{" "}
+            filter on metadata. Rating exists for every product; price for only about
+            11%, so the price filter narrows results a lot.
+          </li>
+          <li>
             <b>Retrieve.</b> <code>POST /recommend</code> embeds the query and runs a
             kNN search, prefetching extra candidates.
           </li>

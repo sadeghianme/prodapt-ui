@@ -2,6 +2,8 @@ export type RecommendRequest = {
   query: string;
   k: number;
   use_llm: boolean;
+  min_rating?: number | null;
+  max_price?: number | null;
   /** earlier queries in this conversation, oldest first */
   history?: string[];
 };

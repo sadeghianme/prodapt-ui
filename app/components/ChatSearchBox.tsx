@@ -2,6 +2,15 @@ import * as React from "react";
 import { SuggestInput } from "./SuggestInput";
 
 const TOP_K = [12, 24, 48];
+const PRICES = [25, 50, 100];
+
+export type Filters = { minRating: number | null; maxPrice: number | null };
+
+export function filterLabel(f: Filters) {
+  return [f.minRating ? `${f.minRating}★+` : null, f.maxPrice ? `under $${f.maxPrice}` : null]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export function ChatSearchBox({
   value,
@@ -12,6 +21,8 @@ export function ChatSearchBox({
   onK,
   useLlm,
   onUseLlm,
+  filters,
+  onFilters,
   followUp = false,
 }: {
   value: string;
@@ -22,6 +33,8 @@ export function ChatSearchBox({
   onK: (k: number) => void;
   useLlm: boolean;
   onUseLlm: (v: boolean) => void;
+  filters: Filters;
+  onFilters: (f: Filters) => void;
   followUp?: boolean;
 }) {
   const submit = (q: string) => {
@@ -73,6 +86,41 @@ export function ChatSearchBox({
           >
             ✦ AI rerank {useLlm ? "on" : "off"}
           </button>
+
+          <button
+            type="button"
+            aria-pressed={filters.minRating !== null}
+            onClick={() => onFilters({ ...filters, minRating: filters.minRating ? null : 4 })}
+            title="Only products rated 4 stars or more, with at least 10 reviews"
+            className={`rounded-full border px-3 py-1.5 font-medium transition ${
+              filters.minRating
+                ? "border-amber-500 bg-amber-50 text-amber-800"
+                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            ★ 4+
+          </button>
+
+          <select
+            aria-label="Maximum price"
+            value={filters.maxPrice ?? ""}
+            onChange={(e) =>
+              onFilters({ ...filters, maxPrice: e.target.value ? Number(e.target.value) : null })
+            }
+            title="Only about 11% of products have a price, so this narrows results a lot"
+            className={`rounded-full border bg-white px-3 py-1.5 font-medium outline-none ${
+              filters.maxPrice
+                ? "border-emerald-500 text-emerald-800"
+                : "border-slate-200 text-slate-600"
+            }`}
+          >
+            <option value="">Any price</option>
+            {PRICES.map((p) => (
+              <option key={p} value={p}>
+                Under ${p}
+              </option>
+            ))}
+          </select>
 
           <div
             role="group"

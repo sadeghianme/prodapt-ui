@@ -5,7 +5,7 @@ import { fetchProducts, fetchRecommendations, RecommendItem } from "./lib/api";
 import { ResultCard, ResultCardSkeleton } from "./components/ResultCard";
 import { Pager } from "./components/Pager";
 import { saveRecent } from "./components/SuggestInput";
-import { ChatSearchBox } from "./components/ChatSearchBox";
+import { ChatSearchBox, Filters, filterLabel } from "./components/ChatSearchBox";
 import { DocsTab } from "./components/DocsTab";
 
 const PAGE_SIZE = 12;
@@ -25,6 +25,7 @@ type Turn = {
   id: number;
   query: string;
   searchQuery?: string | null;
+  filters: string;
   results: RecommendItem[];
 };
 
@@ -73,6 +74,7 @@ function TurnView({ turn, latest }: { turn: Turn; latest: boolean }) {
             for <span className="font-medium text-slate-900">“{turn.searchQuery}”</span>
           </>
         ) : null}
+        {turn.filters ? <span className="text-slate-500"> · {turn.filters}</span> : null}
       </p>
 
       {latest ? (
@@ -102,6 +104,7 @@ export default function Page() {
   const [query, setQuery] = React.useState("");
   const [k, setK] = React.useState(24);
   const [useLlm, setUseLlm] = React.useState(false);
+  const [filters, setFilters] = React.useState<Filters>({ minRating: null, maxPrice: null });
   const [turns, setTurns] = React.useState<Turn[]>([]);
   const [pending, setPending] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -145,11 +148,24 @@ export default function Page() {
     setPending(q);
     setQuery("");
     try {
-      const data = await fetchRecommendations({ query: q, k, use_llm: useLlm, history });
+      const data = await fetchRecommendations({
+        query: q,
+        k,
+        use_llm: useLlm,
+        history,
+        min_rating: filters.minRating,
+        max_price: filters.maxPrice,
+      });
       if (chat !== chatRef.current) return;
       setTurns((prev) => [
         ...prev,
-        { id: Date.now(), query: q, searchQuery: data.search_query, results: data.results ?? [] },
+        {
+          id: Date.now(),
+          query: q,
+          searchQuery: data.search_query,
+          filters: filterLabel(filters),
+          results: data.results ?? [],
+        },
       ]);
     } catch (err) {
       if (chat !== chatRef.current) return;
@@ -177,6 +193,8 @@ export default function Page() {
     onK: setK,
     useLlm,
     onUseLlm: setUseLlm,
+    filters,
+    onFilters: setFilters,
   };
 
   const errorBox = error ? (
